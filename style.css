@@ -13,6 +13,7 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 button { font: inherit; cursor: pointer; color: inherit; touch-action: manipulation; }
 button:focus-visible { outline: 3px solid #70392c; outline-offset: 5px; }
 #install, dialog button { border: 1px solid #b79b83; border-radius: 999px; background: #fff9f0; padding: .65rem .8rem; font-weight: 750; font-size: .83rem; }
+#install, dialog button { min-height: 44px; }
 #install span { margin-left: .15rem; }
 section { text-align: center; padding-top: clamp(35px, 9vh, 90px); }
 h1 { font-size: clamp(2.8rem, 10vw, 6.2rem); line-height: 1.08; margin: 0; letter-spacing: -.08em; }
@@ -28,7 +29,7 @@ p { color: #6e5145; margin: .75rem 0; }
 .bone {
   --toy: #ef6e51;
   transform: rotate(-17deg);
-  transition: transform 140ms ease;
+  transition: transform 140ms ease, filter 140ms ease;
   display: grid; place-items: center; position: relative;
   width: 53%; height: 30%; background: var(--toy); border-radius: 28px;
   filter: drop-shadow(0 10px 0 #aa392c) drop-shadow(0 13px 12px #9a4c3438);
@@ -41,7 +42,10 @@ p { color: #6e5145; margin: .75rem 0; }
 .bone::after { right: -15%; }
 .bone b { z-index: 1; font-size: clamp(1.9rem, 8vw, 3rem); color: #4f1d15; }
 .bone i { position: absolute; width: 32%; height: 5px; top: 10%; background: #ffae94; border-radius: 99px; }
-.toy.playing .bone { transform: rotate(-12deg) scale(.91); }
+.toy.playing .bone {
+  transform: translateY(5px) rotate(-12deg) scale(.94, .88);
+  filter: drop-shadow(0 4px 0 #aa392c) drop-shadow(0 6px 6px #9a4c3438);
+}
 .hint { font-size: .9rem; }
 dialog { max-width: min(340px, calc(100% - 32px)); background: #fff9f0; color: inherit; border: 1px solid #b79b83; border-radius: 20px; padding: 24px; }
 dialog::backdrop { background: #39231d80; }
