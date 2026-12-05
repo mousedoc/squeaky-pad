@@ -9,47 +9,36 @@ let context;
 let output;
 let held;
 let lastRelease = -Infinity;
+let squeezeAudioTime = -Infinity;
 
-function playSqueak(releasing, amount, duration) {
-  const sampleRate = context.sampleRate;
-  const buffer = context.createBuffer(1, Math.ceil(sampleRate * duration), sampleRate);
-  const samples = buffer.getChannelData(0);
-  const pitch = (releasing ? 810 : 1140) + amount * (releasing ? 190 : 310);
-  const peak = (releasing ? .22 : .37) * (.55 + .45 * amount);
-  const attack = releasing ? .017 : .008;
-  let phase = Math.random() * 2 * Math.PI;
-  let flutter = 0;
-  let breath = 0;
+const squeezeClip = { url: './audio/squeeze.wav' };
+const releaseClip = { url: './audio/release.wav' };
 
-  for (let i = 0; i < samples.length; i++) {
-    const time = i / sampleRate;
-    const progress = i / (samples.length - 1);
-    const noise = 2 * Math.random() - 1;
-    flutter += .025 * (noise - flutter);
-    breath += .32 * (noise - breath);
-
-    // The reed changes pitch as the air pressure builds and falls away.
-    const pressure = releasing
-      ? .74 + .31 * Math.sin(Math.PI * Math.pow(progress, .65)) - .13 * progress
-      : .72 + .44 * (1 - Math.exp(-16 * progress)) - .42 * progress ** 1.8;
-    const vibration = .028 * Math.sin(2 * Math.PI * 41 * time) + .08 * flutter;
-    phase += 2 * Math.PI * pitch * (pressure + vibration) / sampleRate;
-
-    const reed = Math.sin(phase) + .60 * Math.sin(2 * phase + .25)
-      + .33 * Math.sin(3 * phase + .75) + .14 * Math.sin(4 * phase + 1.1);
-    const envelope = (1 - Math.exp(-time / attack)) * (1 - progress) ** 1.5;
-    const rasp = .69 + .31 * Math.sin(2 * Math.PI * 58 * time + flutter);
-    samples[i] = peak * envelope * (Math.tanh(1.45 * reed) * rasp + .54 * (noise - breath));
-  }
-
-  const source = context.createBufferSource();
-  source.buffer = buffer;
-  source.connect(output);
-  source.onended = () => source.disconnect();
-  source.start();
+function fetchClip(clip) {
+  clip.bytes ??= fetch(clip.url).then((response) => {
+    if (!response.ok) throw new Error('Squeak audio failed to load');
+    return response.arrayBuffer();
+  }).catch((error) => {
+    clip.bytes = undefined;
+    throw error;
+  });
+  return clip.bytes;
 }
 
-async function playGesture(releasing, amount, duration) {
+fetchClip(squeezeClip).catch(() => {});
+fetchClip(releaseClip).catch(() => {});
+
+function decodeClip(clip) {
+  clip.decoded ??= fetchClip(clip)
+    .then((bytes) => context.decodeAudioData(bytes.slice(0)))
+    .catch((error) => {
+      clip.decoded = undefined;
+      throw error;
+    });
+  return clip.decoded;
+}
+
+async function playGesture(clip, rate, volume) {
   try {
     context ??= new (window.AudioContext || window.webkitAudioContext)();
     if (!output) {
@@ -57,8 +46,26 @@ async function playGesture(releasing, amount, duration) {
       output.threshold.value = -14;
       output.connect(context.destination);
     }
-    if (context.state !== 'running') await context.resume();
-    playSqueak(releasing, amount, duration);
+
+    // Unlock audio during the gesture, before waiting for the sample.
+    const [squeezeBuffer, releaseBuffer] = await Promise.all([
+      decodeClip(squeezeClip), decodeClip(releaseClip), context.resume()
+    ]);
+    const isRelease = clip === releaseClip;
+    const sound = context.createBufferSource();
+    const gain = context.createGain();
+    sound.buffer = isRelease ? releaseBuffer : squeezeBuffer;
+    sound.playbackRate.value = rate;
+    gain.gain.value = volume;
+    sound.connect(gain).connect(output);
+    sound.onended = () => {
+      sound.disconnect();
+      gain.disconnect();
+    };
+    const now = context.currentTime;
+    if (!isRelease) squeezeAudioTime = now;
+    sound.start(isRelease ? Math.max(now, squeezeAudioTime + .045) : now);
+
     if (status.dataset.audioError) {
       status.textContent = status.dataset.audioError;
       delete status.dataset.audioError;
@@ -76,7 +83,7 @@ function squeeze(input) {
   const air = Math.min(1, (now - lastRelease) / 310);
   held = { input, startedAt: now, air };
   play.classList.add('playing');
-  playGesture(false, air, .062 + .103 * air);
+  playGesture(squeezeClip, 1.28 - .28 * air, .31 + .29 * air);
   return true;
 }
 
@@ -90,7 +97,7 @@ function release(input, cancelled = false) {
   held = null;
   play.classList.remove('playing');
 
-  if (!cancelled) playGesture(true, amount, .065 + .15 * amount);
+  if (!cancelled) playGesture(releaseClip, 1.20 - .26 * amount, .44 + .44 * amount);
 }
 
 play.addEventListener('pointerdown', (event) => {

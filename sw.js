@@ -1,7 +1,8 @@
-const cacheName = 'squeaky-pad-v2';
+const cacheName = 'squeaky-pad-v3';
 const assets = [
   './', './index.html', './style.css', './app.js', './manifest.webmanifest',
-  './icon-192.png', './icon-512.png', './apple-touch-icon.png'
+  './icon-192.png', './icon-512.png', './apple-touch-icon.png',
+  './audio/squeeze.wav', './audio/release.wav'
 ];
 const scope = new URL(self.registration.scope);
 
