@@ -40,8 +40,11 @@ function decodeClip(clip) {
 
 async function playGesture(clip, rate, volume) {
   try {
-    context ??= new (window.AudioContext || window.webkitAudioContext)();
-    if (!output) {
+    if (!context) {
+      if (isInstalled() && navigator.audioSession) {
+        navigator.audioSession.type = 'playback';
+      }
+      context = new (window.AudioContext || window.webkitAudioContext)();
       output = context.createDynamicsCompressor();
       output.threshold.value = -14;
       output.connect(context.destination);
@@ -76,14 +79,18 @@ async function playGesture(clip, rate, volume) {
   }
 }
 
-function squeeze(input) {
+function playSqueeze(air) {
+  playGesture(squeezeClip, 1.28 - .28 * air, .31 + .29 * air);
+}
+
+function squeeze(input, waitForRelease = false) {
   if (held) return false;
 
   const now = performance.now();
   const air = Math.min(1, (now - lastRelease) / 310);
-  held = { input, startedAt: now, air };
+  held = { input, startedAt: now, air, waitForRelease };
   play.classList.add('playing');
-  playGesture(squeezeClip, 1.28 - .28 * air, .31 + .29 * air);
+  if (!waitForRelease) playSqueeze(air);
   return true;
 }
 
@@ -91,18 +98,23 @@ function release(input, cancelled = false) {
   if (!held || held.input !== input) return;
 
   lastRelease = performance.now();
-  const timeHeld = lastRelease - held.startedAt;
+  const { startedAt, air, waitForRelease } = held;
+  const timeHeld = lastRelease - startedAt;
   const compression = .34 + .66 * Math.min(1, timeHeld / 490);
-  const amount = compression * (.45 + .55 * held.air);
+  const amount = compression * (.45 + .55 * air);
   held = null;
   play.classList.remove('playing');
 
-  if (!cancelled) playGesture(releaseClip, 1.20 - .26 * amount, .44 + .44 * amount);
+  if (cancelled) return;
+  if (waitForRelease) playSqueeze(air);
+  playGesture(releaseClip, 1.20 - .26 * amount, .44 + .44 * amount);
 }
 
 play.addEventListener('contextmenu', (event) => event.preventDefault());
 play.addEventListener('pointerdown', (event) => {
-  if (event.button === 0 && squeeze(event.pointerId)) {
+  // A touch can unlock suspended audio when the finger lifts.
+  const waitForRelease = event.pointerType === 'touch' && context?.state !== 'running';
+  if (event.button === 0 && squeeze(event.pointerId, waitForRelease)) {
     play.setPointerCapture(event.pointerId);
   }
 });
@@ -122,6 +134,9 @@ play.addEventListener('keyup', (event) => {
 });
 play.addEventListener('blur', () => release(held?.input, true));
 window.addEventListener('blur', () => release(held?.input, true));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) release(held?.input, true);
+});
 
 play.addEventListener('click', (event) => {
   // Assistive technologies can activate the button without pointer or key events.
@@ -134,8 +149,11 @@ window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
   installPrompt = event;
 });
+function isInstalled() {
+  return standalone.matches || navigator.standalone === true;
+}
 function updateInstallButton() {
-  install.hidden = standalone.matches || navigator.standalone === true;
+  install.hidden = isInstalled();
 }
 window.addEventListener('appinstalled', () => {
   installPrompt = null;
