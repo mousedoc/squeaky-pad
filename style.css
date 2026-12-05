@@ -41,7 +41,7 @@ p { color: #6e5145; margin: .75rem 0; }
 .bone::after { right: -15%; }
 .bone b { z-index: 1; font-size: clamp(1.9rem, 8vw, 3rem); color: #4f1d15; }
 .bone i { position: absolute; width: 32%; height: 5px; top: 10%; background: #ffae94; border-radius: 99px; }
-.toy:active .bone, .toy.playing .bone { transform: rotate(-12deg) scale(.91); }
+.toy.playing .bone { transform: rotate(-12deg) scale(.91); }
 .hint { font-size: .9rem; }
 dialog { max-width: min(340px, calc(100% - 32px)); background: #fff9f0; color: inherit; border: 1px solid #b79b83; border-radius: 20px; padding: 24px; }
 dialog::backdrop { background: #39231d80; }

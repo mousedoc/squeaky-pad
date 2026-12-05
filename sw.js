@@ -1,4 +1,4 @@
-const cacheName = 'squeaky-pad-v1';
+const cacheName = 'squeaky-pad-v2';
 const assets = [
   './', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png'
@@ -6,7 +6,7 @@ const assets = [
 const scope = new URL(self.registration.scope);
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(assets)));
+  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(assets.map((asset) => new Request(asset, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
