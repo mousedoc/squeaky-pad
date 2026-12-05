@@ -1,4 +1,4 @@
-const cacheName = 'squeaky-pad-v5';
+const cacheName = 'squeaky-pad-v6';
 const assets = [
   './', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',

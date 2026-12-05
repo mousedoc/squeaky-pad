@@ -100,6 +100,7 @@ function release(input, cancelled = false) {
   if (!cancelled) playGesture(releaseClip, 1.20 - .26 * amount, .44 + .44 * amount);
 }
 
+play.addEventListener('contextmenu', (event) => event.preventDefault());
 play.addEventListener('pointerdown', (event) => {
   if (event.button === 0 && squeeze(event.pointerId)) {
     play.setPointerCapture(event.pointerId);

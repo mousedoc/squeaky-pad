@@ -15,7 +15,12 @@ button:focus-visible { outline: 3px solid #70392c; outline-offset: 5px; }
 #install, dialog button { border: 1px solid #b79b83; border-radius: 999px; background: #fff9f0; padding: .65rem .8rem; font-weight: 750; font-size: .83rem; }
 #install, dialog button { min-height: 44px; }
 #install span { margin-left: .15rem; }
-section { text-align: center; padding-top: clamp(35px, 9vh, 90px); }
+section {
+  text-align: center; padding-top: clamp(35px, 9vh, 90px);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 h1 { font-size: clamp(2.8rem, 10vw, 6.2rem); line-height: 1.08; margin: 0; letter-spacing: -.08em; }
 h1 em { font-style: normal; color: #a93125; }
 p { color: #6e5145; margin: .75rem 0; }
@@ -24,6 +29,7 @@ p { color: #6e5145; margin: .75rem 0; }
   margin: 22px auto 10px; width: min(100%, 420px); aspect-ratio: 1.27;
   background: radial-gradient(ellipse, #f8dcae 0%, #fae7ca 48%, transparent 70%);
   border: 0; border-radius: 50%; -webkit-tap-highlight-color: transparent;
+  touch-action: none;
 }
 .rings { position: absolute; border: 1px dashed #bf9476; border-radius: 50%; width: 82%; aspect-ratio: 1.36; transform: rotate(-15deg); }
 .bone {
