@@ -1,8 +1,10 @@
-const cacheName = 'squeaky-pad-v7';
+const cacheName = 'squeaky-pad-v8';
 const assets = [
   './', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
-  './audio/squeeze.wav', './audio/release.wav'
+  ...[1, 2, 3, 4].flatMap((number) => [
+    `./audio/squeeze-${number}.wav`, `./audio/release-${number}.wav`
+  ])
 ];
 const scope = new URL(self.registration.scope);
 

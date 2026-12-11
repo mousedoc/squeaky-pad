@@ -11,8 +11,11 @@ let held;
 let lastRelease = -Infinity;
 let squeezeAudioTime = -Infinity;
 
-const squeezeClip = { url: './audio/squeeze.wav' };
-const releaseClip = { url: './audio/release.wav' };
+const variants = [1, 2, 3, 4].map((number) => ({
+  squeeze: { url: `./audio/squeeze-${number}.wav` },
+  release: { url: `./audio/release-${number}.wav` }
+}));
+let lastVariant = Math.floor(Math.random() * variants.length);
 
 function fetchClip(clip) {
   clip.bytes ??= fetch(clip.url).then((response) => {
@@ -25,8 +28,10 @@ function fetchClip(clip) {
   return clip.bytes;
 }
 
-fetchClip(squeezeClip).catch(() => {});
-fetchClip(releaseClip).catch(() => {});
+for (const { squeeze, release } of variants) {
+  fetchClip(squeeze).catch(() => {});
+  fetchClip(release).catch(() => {});
+}
 
 function decodeClip(clip) {
   clip.decoded ??= fetchClip(clip)
@@ -38,7 +43,7 @@ function decodeClip(clip) {
   return clip.decoded;
 }
 
-async function playGesture(clip, rate, volume) {
+async function playGesture(variant, isRelease, rate, volume) {
   try {
     if (!context) {
       if (isInstalled() && navigator.audioSession) {
@@ -52,9 +57,8 @@ async function playGesture(clip, rate, volume) {
 
     // Unlock audio during the gesture, before waiting for the sample.
     const [squeezeBuffer, releaseBuffer] = await Promise.all([
-      decodeClip(squeezeClip), decodeClip(releaseClip), context.resume()
+      decodeClip(variant.squeeze), decodeClip(variant.release), context.resume()
     ]);
-    const isRelease = clip === releaseClip;
     const sound = context.createBufferSource();
     const gain = context.createGain();
     sound.buffer = isRelease ? releaseBuffer : squeezeBuffer;
@@ -79,8 +83,8 @@ async function playGesture(clip, rate, volume) {
   }
 }
 
-function playSqueeze(air) {
-  playGesture(squeezeClip, 1.28 - .28 * air, .31 + .29 * air);
+function playSqueeze(variant, air) {
+  playGesture(variant, false, 1.28 - .28 * air, .31 + .29 * air);
 }
 
 function squeeze(input, waitForRelease = false) {
@@ -88,9 +92,13 @@ function squeeze(input, waitForRelease = false) {
 
   const now = performance.now();
   const air = Math.min(1, (now - lastRelease) / 310);
-  held = { input, startedAt: now, air, waitForRelease };
+  // Use a different recording for consecutive presses and keep its release paired.
+  const offset = 1 + Math.floor(Math.random() * (variants.length - 1));
+  lastVariant = (lastVariant + offset) % variants.length;
+  const variant = variants[lastVariant];
+  held = { input, startedAt: now, air, waitForRelease, variant };
   play.classList.add('playing');
-  if (!waitForRelease) playSqueeze(air);
+  if (!waitForRelease) playSqueeze(variant, air);
   return true;
 }
 
@@ -98,7 +106,7 @@ function release(input, cancelled = false) {
   if (!held || held.input !== input) return;
 
   lastRelease = performance.now();
-  const { startedAt, air, waitForRelease } = held;
+  const { startedAt, air, waitForRelease, variant } = held;
   const timeHeld = lastRelease - startedAt;
   const compression = .34 + .66 * Math.min(1, timeHeld / 490);
   const amount = compression * (.45 + .55 * air);
@@ -106,8 +114,8 @@ function release(input, cancelled = false) {
   play.classList.remove('playing');
 
   if (cancelled) return;
-  if (waitForRelease) playSqueeze(air);
-  playGesture(releaseClip, 1.20 - .26 * amount, .44 + .44 * amount);
+  if (waitForRelease) playSqueeze(variant, air);
+  playGesture(variant, true, 1.20 - .26 * amount, .44 + .44 * amount);
 }
 
 play.addEventListener('contextmenu', (event) => event.preventDefault());
