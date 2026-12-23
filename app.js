@@ -7,6 +7,7 @@ const standalone = matchMedia('(display-mode: standalone)');
 let installPrompt;
 let context;
 let output;
+let decodedClips = new Map();
 let held;
 let lastRelease = -Infinity;
 let squeezeAudioTime = -Infinity;
@@ -33,18 +34,52 @@ for (const { squeeze, release } of variants) {
   fetchClip(release).catch(() => {});
 }
 
-function decodeClip(clip) {
-  clip.decoded ??= fetchClip(clip)
-    .then((bytes) => context.decodeAudioData(bytes.slice(0)))
-    .catch((error) => {
-      clip.decoded = undefined;
-      throw error;
-    });
-  return clip.decoded;
+function decodeClip(clip, audioContext) {
+  const cache = decodedClips;
+  if (!cache.has(clip)) {
+    const decoded = fetchClip(clip)
+      .then((bytes) => audioContext.decodeAudioData(bytes.slice(0)))
+      .catch((error) => {
+        cache.delete(clip);
+        throw error;
+      });
+    cache.set(clip, decoded);
+  }
+  return cache.get(clip);
+}
+
+function resetAudio() {
+  const previous = context;
+  context = undefined;
+  output = undefined;
+  decodedClips = new Map();
+  squeezeAudioTime = -Infinity;
+  if (previous && previous.state !== 'closed') {
+    previous.close().catch(() => {});
+  }
+}
+
+async function resumeAudio(audioContext) {
+  if (audioContext.state === 'running') return;
+
+  let timeout;
+  try {
+    await Promise.race([
+      audioContext.resume(),
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('Audio resume timed out')), 1200);
+      })
+    ]);
+    if (audioContext.state !== 'running') throw new Error('Audio is still interrupted');
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function playGesture(variant, isRelease, rate, volume) {
+  let audioContext;
   try {
+    if (context?.state === 'interrupted' || context?.state === 'closed') resetAudio();
     if (!context) {
       if (isInstalled() && navigator.audioSession) {
         navigator.audioSession.type = 'playback';
@@ -54,13 +89,17 @@ async function playGesture(variant, isRelease, rate, volume) {
       output.threshold.value = -14;
       output.connect(context.destination);
     }
+    audioContext = context;
 
     // Unlock audio during the gesture, before waiting for the sample.
     const [squeezeBuffer, releaseBuffer] = await Promise.all([
-      decodeClip(variant.squeeze), decodeClip(variant.release), context.resume()
+      decodeClip(variant.squeeze, audioContext), decodeClip(variant.release, audioContext),
+      resumeAudio(audioContext)
     ]);
-    const sound = context.createBufferSource();
-    const gain = context.createGain();
+    if (audioContext !== context) return;
+    if (audioContext.state !== 'running') throw new Error('Audio was interrupted before playback');
+    const sound = audioContext.createBufferSource();
+    const gain = audioContext.createGain();
     sound.buffer = isRelease ? releaseBuffer : squeezeBuffer;
     sound.playbackRate.value = rate;
     gain.gain.value = volume;
@@ -69,7 +108,7 @@ async function playGesture(variant, isRelease, rate, volume) {
       sound.disconnect();
       gain.disconnect();
     };
-    const now = context.currentTime;
+    const now = audioContext.currentTime;
     if (!isRelease) squeezeAudioTime = now;
     sound.start(isRelease ? Math.max(now, squeezeAudioTime + .045) : now);
 
@@ -78,8 +117,10 @@ async function playGesture(variant, isRelease, rate, volume) {
       delete status.dataset.audioError;
     }
   } catch {
+    if (audioContext && audioContext !== context) return;
+    resetAudio();
     status.dataset.audioError ??= status.textContent;
-    status.textContent = '소리를 재생할 수 없어요. 브라우저의 소리 설정을 확인해 주세요.';
+    status.textContent = '소리를 다시 켜려면 뼈다귀를 한 번 더 눌러 주세요.';
   }
 }
 
@@ -143,7 +184,14 @@ play.addEventListener('keyup', (event) => {
 play.addEventListener('blur', () => release(held?.input, true));
 window.addEventListener('blur', () => release(held?.input, true));
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) release(held?.input, true);
+  if (document.hidden) {
+    release(held?.input, true);
+    if (isInstalled()) resetAudio();
+  }
+});
+window.addEventListener('pagehide', () => {
+  release(held?.input, true);
+  if (isInstalled()) resetAudio();
 });
 
 play.addEventListener('click', (event) => {
